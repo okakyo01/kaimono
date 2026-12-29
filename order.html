@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>注文タブレット</title>
+<style>
+  body { background: #fff4dc; color: #3b1a10; padding: 16px; }
+  h1 { font-size: 24px; }
+  button { background: white; font-size: 16px; padding: 12px; margin: 4px; border-radius: 8px; }
+  .main { background: #b3261e; color: white; }
+  .total { font-size: 24px; }
+</style>
+</head>
+<body>
+
+<h1>ご注文をどうぞ</h1>
+
+<button onclick="addOrder(0)">🍣 まぐろ 150円</button>
+<button onclick="addOrder(1)">🍤 えび 120円</button>
+<button onclick="addOrder(2)">🍜 ラーメン 400円</button>
+
+<p>注文：<span id="list"></span></p>
+<button class="main" onclick="checkout()">会計する</button>
+
+<p class="total">合計 <span id="total">0</span>円</p>
+<p id="message">1000円以上の場合は、デザートを1つ出します！</p>
+
+<script>
+// データ：商品の一覧（0番から数える）
+const menu = [
+  { name: "まぐろ",   price: 150 },
+  { name: "えび",     price: 120 },
+  { name: "ラーメン", price: 400 }
+];
+
+// データ：注文リスト（最初は空っぽ）
+const order = [];
+
+// 商品ボタンをおしたとき（number は商品の番号）
+function addOrder(number) {
+  // 注文リストに、えらんだ商品を加える
+  order.push(menu[number]);
+
+  // 画面に、商品の名前を書き足す
+  const list = document.getElementById("list");
+  list.textContent = list.textContent + menu[number].name + " ";
+}
+
+// 「会計する」をおしたとき
+function checkout() {
+  let total = 0;
+
+  // 【1】注文リストを、1品ずつ順番に見る（for）
+  for (let i = 0; i < order.length; i++) {
+    // 【2】計算：合計に、i番の商品の値段をたす
+    total = total + order[i].price;
+  }
+
+  // 【3】表示：合計を画面に表示する
+  document.getElementById("total").textContent = total;
+
+  // 【4】もし合計が1000円以上なら、お知らせを変える（if）
+  if (total >= 1000) {
+    document.getElementById("message").textContent = "1000円以上になったので、デザート1つサービス！";
+  }
+}
+</script>
+</body>
+</html>
