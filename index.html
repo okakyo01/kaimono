@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>買い物リスト</title>
+<meta name="claude:search" content="日本語の買い物リストアプリ。品名を追加し、買ったものにチェックを付け、編集や削除、取り消しができる。黄色の背景に白いメモ用紙を置いた見た目。ショッピングリスト、お買い物メモ、チェックリスト。">
+<style>
+/* 色と文字の基本設定。--bg を変えると背景色が変わります */
+:root{color-scheme:light dark;--bg:light-dark(#ffd43b,#2b2410);--paper:light-dark(#ffffff,#3a3219);--ink:light-dark(#241c05,#fff6d6);--sub:light-dark(#665a34,#cdbf8e);--line:light-dark(#eadfb8,#574b28);--go:light-dark(#c62f1d,#ff8a75);--on:light-dark(#ffffff,#2b0d07)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 "Zen Maru Gothic","Hiragino Maru Gothic ProN","Noto Sans JP",sans-serif;overflow-x:clip}
+button,input{font:inherit;color:inherit}
+button{min-height:44px;border:0;background:none;cursor:pointer;border-radius:10px}
+:focus-visible{outline:3px solid var(--go);outline-offset:2px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+main{max-width:600px;margin:auto;padding:28px 16px 110px}
+header{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:16px}
+h1{margin:0;font-size:34px;line-height:1.05}
+#count{font-weight:700;white-space:nowrap}
+#form{display:flex;gap:8px;margin-bottom:16px}
+#name{flex:1;height:54px;padding:0 16px;border:2px solid var(--ink);border-radius:14px;background:var(--paper)}
+#name::placeholder{color:var(--sub);opacity:1}
+#form button{padding:0 22px;border-radius:14px;background:var(--go);color:var(--on);font-weight:700}
+</style>
+<main>
+<header><h1>買い物リスト</h1><span id="count" aria-live="polite"></span></header>
+<form id="form">
+<input id="name" aria-label="買うもの" placeholder="買うものを入力" maxlength="60" autocomplete="off" enterkeyhint="done">
+<button>追加</button>
+</form>
+<style>
+#paper{background:var(--paper);border-radius:18px;padding:6px 8px;box-shadow:0 6px 0 #0002}
+ul{list-style:none;margin:0;padding:0}
+li{display:flex;align-items:center;gap:4px;border-bottom:1px solid var(--line);padding:4px}
+li:last-child{border:0}
+li label{flex:none;display:grid;place-items:center;width:44px;height:44px;cursor:pointer}
+li input[type=checkbox]{width:26px;height:26px;accent-color:var(--go);cursor:pointer}
+.item{flex:1;text-align:left;padding:8px 4px;overflow-wrap:anywhere}
+.done .item{text-decoration:line-through;color:var(--sub)}
+.edit{flex:1;height:44px;padding:0 10px;border:2px solid var(--go);border-radius:10px;background:transparent}
+.del{flex:none;padding:0 12px;color:var(--sub);font-size:15px}
+#empty{text-align:center;padding:40px 16px;margin:0;color:var(--sub)}
+#foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-top:16px;font-size:14px}
+#clear{padding:0 16px;border:2px solid var(--ink);font-weight:700}
+#toast{position:fixed;left:16px;right:16px;bottom:20px;max-width:568px;margin:auto;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 8px 8px 18px;border-radius:14px;background:var(--ink);color:var(--bg)}
+#toast span{overflow-wrap:anywhere}
+#undo{flex:none;padding:0 14px;font-weight:700;text-decoration:underline}
+</style>
+<div id="paper"><ul id="list"></ul><p id="empty" hidden>リストは空です。上の欄から追加してください。</p></div>
+<div id="foot"><span id="note">品名をタップすると書き直せます。</span><button id="clear" type="button" hidden>買ったものを消す</button></div>
+</main>
+<div id="toast" role="status" hidden><span id="msg"></span><button id="undo" type="button">元に戻す</button></div>
+<script>
+{
+const KEY='kaimono-list-v1';
+const $=id=>document.getElementById(id);
+// 最初に表示する見本。ここを書き換えると初期リストが変わります
+let items=[{id:1,name:'牛乳',done:false},{id:2,name:'たまご',done:false},{id:3,name:'食パン',done:true}];
+let sample=true,before=null,timer=0,editing=null;
+
+// 保存したリストがあれば読み込む
+try{const s=JSON.parse(localStorage.getItem(KEY));if(Array.isArray(s)){items=s;sample=false}}catch(e){}
+
+function save(){
+  sample=false;
+  try{localStorage.setItem(KEY,JSON.stringify(items))}
+  catch(e){$('note').dataset.err='1'}
+  draw();
+}
+function el(tag,props){return Object.assign(document.createElement(tag),props)}
+
+// リストを画面に描く
+function draw(){
+  $('list').replaceChildren(...[...items].sort((a,b)=>a.done-b.done).map(it=>{
+    const li=el('li',{className:it.done?'done':''});
+    const box=el('input',{type:'checkbox',checked:it.done,id:'c'+it.id});
+    box.setAttribute('aria-label',it.name+'を買った');
+    box.onchange=()=>{it.done=box.checked;save();$('c'+it.id)?.focus()};
+    const lab=el('label',{});lab.append(box);
+    let mid;
+    if(editing===it.id){
+      mid=el('input',{className:'edit',id:'edit',value:it.name,maxLength:60});
+      mid.setAttribute('aria-label','品名を書き直す');
+      let over=false;
+      const end=ok=>{if(over)return;over=true;const v=mid.value.trim();editing=null;if(ok&&v&&v!==it.name){it.name=v;save()}else draw()};
+      mid.onkeydown=e=>{if(e.isComposing)return;if(e.key==='Enter')end(true);if(e.key==='Escape')end(false)};
+      mid.onblur=()=>end(true);
+    }else{
+      mid=el('button',{className:'item',type:'button',textContent:it.name});
+      mid.onclick=()=>{editing=it.id;draw();$('edit').focus()};
+    }
+    const del=el('button',{className:'del',type:'button',textContent:'削除'});
+    del.setAttribute('aria-label',it.name+'を削除');
+    del.onclick=()=>remove(x=>x.id===it.id,'「'+it.name+'」を削除しました');
+    li.append(lab,mid,del);
+    return li;
+  }));
+  const left=items.filter(x=>!x.done).length;
+  $('count').textContent=items.length?(left?'あと'+left+'品':'全部買えました'):'';
+  $('empty').hidden=items.length>0;
+  $('clear').hidden=left===items.length;
+  $('note').textContent=$('note').dataset.err?'この画面では保存できません。閉じると消えます。':sample?'見本が入っています。品名をタップすると書き直せます。':'品名をタップすると書き直せます。';
+}
+// 削除する。6秒間は元に戻せる
+function remove(test,text){
+  before=items;items=items.filter(x=>!test(x));save();
+  $('msg').textContent=text;$('toast').hidden=false;
+  clearTimeout(timer);timer=setTimeout(()=>{$('toast').hidden=true},6000);
+}
+$('undo').onclick=()=>{
+  const now=new Set(before.map(x=>x.id));
+  items=[...before,...items.filter(x=>!now.has(x.id))];
+  $('toast').hidden=true;save();
+};
+$('clear').onclick=()=>remove(x=>x.done,'買ったものを消しました');
+$('form').onsubmit=e=>{
+  e.preventDefault();
+  const v=$('name').value.trim();if(!v)return;
+  items=[...items,{id:Date.now(),name:v,done:false}];
+  $('name').value='';save();$('name').focus();
+};
+// ページが更新されても入力途中の文字を残す
+const hot=window.claude?.hot;
+hot?.snapshot?.(()=>({t:$('name').value}));
+hot?.ready?.(d=>{if(d?.t&&!$('name').value)$('name').value=d.t});
+draw();
+}
+</script>
+</body>
+</html>
